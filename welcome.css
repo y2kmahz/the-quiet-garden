@@ -1,0 +1,7 @@
+.clock span{font:500 24px "Cormorant Garamond",Georgia,serif}
+#welcome{margin:auto;max-width:min(420px,calc(100% - 32px));padding:36px 32px;text-align:center;color:var(--ink);background:rgba(16,34,30,.72);border:1px solid var(--line);border-radius:28px;backdrop-filter:blur(18px);transition:opacity .6s}
+#welcome::backdrop{background:rgba(6,16,24,.35)}
+#welcome h2{font:italic 500 34px/1.15 "Cormorant Garamond",Georgia,serif}
+#welcome p{margin:14px 0 26px;color:var(--soft)}
+#enter{background:var(--pollen);color:#243325;border:0;padding:13px 30px}
+#welcome.leaving{opacity:0}
