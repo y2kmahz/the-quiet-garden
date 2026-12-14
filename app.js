@@ -199,6 +199,22 @@
       #qg-donation-toast { transition: none; }
     }
   `;
+  // Small flower card tucked into a corner, and the question before planting.
+  toastStyle.textContent += `
+    body #card { left: 16px; bottom: max(16px, env(safe-area-inset-bottom)); transform: none;
+      width: min(240px, calc(100vw - 32px)); padding: 11px 14px; border-radius: 16px; text-align: left; }
+    body #card h2 { font-size: 19px; }
+    body #card p { margin: 4px 0 6px; font-size: 12.5px; line-height: 1.45; }
+    body #card small { font-size: 11px; }
+    @media (max-width: 900px) { body #card { left: 12px; bottom: calc(124px + env(safe-area-inset-bottom)); } }
+    #confirm { margin: auto; width: min(320px, calc(100vw - 32px)); padding: 24px; text-align: center; color: #f6f3e8;
+      background: rgba(16,34,30,.9); border: 1px solid rgba(246,243,232,.18); border-radius: 22px; }
+    #confirm::backdrop { background: rgba(6,16,24,.4); }
+    #confirm h2 { font: italic 500 26px/1.2 "Cormorant Garamond", Georgia, serif; }
+    #confirm p { margin: 8px 0 18px; color: #d5ddd0; }
+    #confirm div { display: flex; gap: 10px; justify-content: center; }
+    #confirm .yes { background: #f3d58a; color: #243325; border: 0; }
+  `;
   document.head.append(toastStyle);
   const donationToast = document.createElement('div');
   donationToast.id = 'qg-donation-toast';
@@ -216,6 +232,7 @@
 
   const line = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
 
+  let cardTimer;
   $('scene').addEventListener('click', e => {
     const hit = QG.scene.hit(e.clientX, e.clientY);
     card.hidden = !hit;
@@ -228,6 +245,8 @@
       line('h2', mine.has(item.id) ? `Your ${kind}` : kind),
       line('p', words),
       line('small', item.name === 'Wildflower' ? state : `${item.name} · ${state}`));
+    clearTimeout(cardTimer);
+    cardTimer = setTimeout(() => { card.hidden = true; }, 9000);
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') card.hidden = true; });
   let struck;
@@ -317,9 +336,19 @@
     setTimeout(() => welcome.close(), 600);
   };
 
-  $('plant').onclick = () => {
-    // Test Mode remains local to this browser and never opens a payment page.
-    if (QG.lab?.active) return QG.lab.plant();
+  const confirmBox = document.createElement('dialog');
+  confirmBox.id = 'confirm';
+  confirmBox.setAttribute('aria-labelledby', 'confirmTitle');
+  const choices = document.createElement('div');
+  const no = Object.assign(line('button', 'Not now'), { type: 'button', autofocus: true });
+  const yes = Object.assign(line('button', 'Yes, continue'), { type: 'button', className: 'yes' });
+  choices.append(no, yes);
+  const confirmText = line('p', '');
+  confirmBox.append(Object.assign(line('h2', 'Plant a seed?'), { id: 'confirmTitle' }), confirmText, choices);
+  document.body.append(confirmBox);
+  no.onclick = () => confirmBox.close();
+
+  const plantSeed = () => {
     if (data.preview) {
       data.plant().then(sync).catch(e => {
         $('note').textContent = e.message;
@@ -327,6 +356,20 @@
       return;
     }
     window.location.assign(PAYMENT_URL);
+  };
+  yes.onclick = () => {
+    confirmBox.close();
+    plantSeed();
+  };
+
+  $('plant').onclick = () => {
+    // Test Mode remains local to this browser and never opens a payment page.
+    if (QG.lab?.active) return QG.lab.plant();
+    confirmText.textContent = data.preview
+      ? 'This adds a preview seed that only you can see.'
+      : 'Are you sure? You will be taken to the donation page.';
+    QG.audio.play?.('tap');
+    confirmBox.showModal();
   };
 
   document.addEventListener('visibilitychange', () => {

@@ -379,6 +379,7 @@
     const at = performance.now(), add = (type, id, more) => {
       fx = fx.filter(e => !(e.type === type && e.id === id));
       fx.push({ type, id, at, ...more });
+      QG.audio?.play?.(more?.fish ? 'splash' : type); // a small sound for each answer
     };
     const flower = QG.scene.hit(px, py);
     if (flower) return add('flower', flower.item.id);
@@ -646,15 +647,27 @@
     ['Rose',[204,42,74],1.1,20,1.2,'rose'],
     ['Lily',[255,158,70],1.25,30,1.2,'star'],
     ['Bluebell',[108,132,224],1.15,30,1,'bells'],
-    ['Cosmos',[232,140,214],1.3,35,1.2,'cosmos'],
-    ['Dandelion',[244,246,250],1,5,1.05,'puff'],
-    ['Iris',[124,82,190],1.25,25,1.2,'iris'],
+    ['Cosmos',[232,128,206],1.3,35,1.05,'cosmos'],
+    ['Dandelion',[244,246,250],1.05,5,.95,'puff'],
+    ['Iris',[132,100,206],1.25,25,1.05,'iris'],
     ['Forget-me-not',[132,190,250],.75,25,1,'cluster']];
   const flora = id => FLORA[hash(id) % FLORA.length];
   const oval = (x, y, rx, ry, a, fill) => { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, rx, ry, a, 0, 7); g.fill(); };
   let spots = [];
 
   // The open flower head of each species. r is its size, o how far it has opened.
+  // each plant has its own unhurried rhythm, with a slow gust passing across the meadow
+  const breeze = (h, x, t) => still ? 0 : Math.sin(t * (.75 + (h % 7) * .03) + h) * (.34 + .2 * Math.sin(t * .21 - x * .004))
+    + Math.sin(t * .37 - x * .006) * .3;
+  // a rounded petal: narrow at the base, soft and wide at the tip
+  function petal(x, y, angle, len, wid, fill) {
+    const c = Math.cos(angle), n = Math.sin(angle), at = (u, v) => [x + u * c - v * n, y + u * n + v * c];
+    g.fillStyle = fill; g.beginPath(); g.moveTo(x, y);
+    g.bezierCurveTo(...at(len * .35, -wid * .45), ...at(len * 1.04, -wid * .68), ...at(len, 0));
+    g.bezierCurveTo(...at(len * 1.04, wid * .68), ...at(len * .35, wid * .45), x, y);
+    g.fill();
+  }
+
   function bloomHead(shape, x, y, r, o, color, wilt, s, dir) {
     const paint = c => rgb(tone(s, mix(c, [128,100,62], wilt * .8)));
     const main = paint(color), dark = paint(mix(color, [50,10,40], .28)), pale = paint(mix(color, [255,255,255], .35));
@@ -685,8 +698,17 @@
       for (const side of [-1, 1]) leaf(x + side * r * .18, y + r * .5, UP + side * (.22 + o * .18), r * 1.6, r * .55, main);
       oval(x, y + r * .08, r * .42, r * .55, 0, main); leaf(x, y + r * .55, UP, r * 1.15, r * .24, pale);
     } else if (shape === 'spike') {
-      for (let i = 0; i < Math.ceil(20 * keep); i++)
-        oval(x + (i % 2 ? 1 : -1) * r * (.1 + i * .012), y - r * 1.8 + i * r * .13, r * .24, r * .15, i % 2 ? .6 : -.6, i % 3 ? main : dark);
+      // three slender spikes of small florets, tapering to the tip
+      for (const [dx, tall, lean] of [[-.75, .7, -.3], [.75, .78, .3], [0, 1, 0]]) {
+        const bx = x + dx * r, top = y - r * 2.5 * tall;
+        line(x, y + r * .9, bx + lean * r, top, green, Math.max(1.2, r * .14));
+        for (let i = 0; i < Math.ceil(8 * keep); i++) {
+          const q = i / 8, cx = bx + lean * r * (1 - q), cy = top + q * r * 2.15 * tall, w = r * (.07 + q * .13);
+          oval(cx - w, cy + r * .05, r * .09, r * .15, -.5, dark);
+          oval(cx + w, cy, r * .09, r * .15, .5, main);
+          oval(cx, cy - r * .08, r * .08, r * .13, 0, i % 2 ? pale : main);
+        }
+      }
     } else if (shape === 'sun') {
       ring(18, .17, r * 1.5, r * .24, paint([226,140,20]), true);
       ring(18, 0, r * 1.3, r * .24, main, true);
@@ -703,7 +725,7 @@
       for (const side of [-1, 1]) leaf(x, y + r * .4, Math.PI / 2 - side * 1.1, r * 1.1, r * .3, green);
       ring(6, .3, r * 1.15, r * .95, dark); ring(5, 1, r * .85, r * .8, main); ring(4, .2, r * .55, r * .6, pale);
       oval(x, y - r * .08, r * .34, r * .28, 0, main);
-      g.strokeStyle = dark; g.lineWidth = Math.max(.8, r * .09);
+      g.strokeStyle = dark; g.lineWidth = Math.max(1.2, r * .14);
       for (const [rad, from] of [[.3,.3],[.19,2.4],[.09,4.4]]) { g.beginPath(); g.arc(x, y - r * .08, r * rad, from, from + 4.2); g.stroke(); }
     } else if (shape === 'star') {
       ring(6, .5, r * 1.6, r * .34, main, true);
@@ -713,38 +735,50 @@
         dot(x + i * r * .3, y - r * (.95 - Math.abs(i) * .15), r * .11, paint([150,60,30]));
       }
     } else if (shape === 'bells') {
-      g.strokeStyle = green; g.lineWidth = Math.max(1, r * .14);
-      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + dir * r * .5, y - r * 1.4, x + dir * r * 1.9, y - r * .5); g.stroke();
+      const pt = q => [x + 2 * q * (1 - q) * dir * r * .5 + q * q * dir * r * 2.1, y - 2 * q * (1 - q) * r * 1.5 - q * q * r * .55];
+      g.strokeStyle = green; g.lineWidth = Math.max(1, r * .12);
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + dir * r * .5, y - r * 1.5, x + dir * r * 2.1, y - r * .55); g.stroke();
       for (let i = 0; i < Math.ceil(4 * keep); i++) {
-        const bx = x + dir * r * (.15 + i * .55), by = y - r * (.55 + Math.sin((i + .5) * .75) * .4);
-        line(bx, by, bx, by + r * .28, green, 1);
-        g.fillStyle = i % 2 ? main : dark; g.beginPath(); g.moveTo(bx - r * .44, by + r * 1.05);
-        g.bezierCurveTo(bx - r * .3, by + r * .05, bx + r * .3, by + r * .05, bx + r * .44, by + r * 1.05);
-        g.quadraticCurveTo(bx + r * .2, by + r * .8, bx, by + r * 1.05);
-        g.quadraticCurveTo(bx - r * .2, by + r * .8, bx - r * .44, by + r * 1.05); g.fill();
+        const [px, py] = pt(.34 + i * .22), k = r * (.95 - i * .12), bx = px, by = py + k * .25;
+        line(px, py, bx, by, green, 1);
+        g.fillStyle = i % 2 ? main : dark; g.beginPath(); g.moveTo(bx, by);
+        g.bezierCurveTo(bx + k * .48, by, bx + k * .28, by + k * .75, bx + k * .46, by + k);
+        g.quadraticCurveTo(bx + k * .2, by + k * .84, bx + k * .13, by + k * 1.03);
+        g.quadraticCurveTo(bx, by + k * .84, bx - k * .13, by + k * 1.03);
+        g.quadraticCurveTo(bx - k * .2, by + k * .84, bx - k * .46, by + k);
+        g.bezierCurveTo(bx - k * .28, by + k * .75, bx - k * .48, by, bx, by); g.fill();
+        line(bx - k * .06, by + k * .2, bx - k * .17, by + k * .75, pale, Math.max(.6, k * .08));
       }
     } else if (shape === 'cosmos') {
       for (let i = 0; i < Math.ceil(8 * keep); i++) {
-        const a = i * .785;
-        spread(a, r * 1.15, r * .5, i % 2 ? main : pale);
-        for (const notch of [-.2, .2]) spread(a + notch, r * 1.38, r * .22, i % 2 ? main : pale);
+        const a = i * .785 + .2, c = Math.cos(a), n = Math.sin(a) * .74, angle = Math.atan2(n, c), l = r * 1.35 * Math.hypot(c, n);
+        petal(x, y, angle, l, r * .78, i % 2 ? main : pale);
+        line(x, y, x + Math.cos(angle) * l * .7, y + Math.sin(angle) * l * .7, dark, Math.max(.5, r * .045));
       }
-      ring(8, 0, r * .55, r * .14, dark);
-      oval(x, y, r * .28, r * .22, 0, gold);
+      oval(x, y, r * .26, r * .2, 0, gold);
+      for (let i = 0; i < 7; i++) dot(x + Math.cos(i * .9) * r * .15, y + Math.sin(i * .9) * r * .11, r * .045, paint([176,110,36]));
     } else if (shape === 'puff') {
-      dot(x, y, r * 1.2, rgb(tone(s, color), .16));
-      for (let i = 0; i < 46 * keep; i++) {
-        const a = i * 2.4, d = r * 1.25 * Math.sqrt((i + .5) / 46), px = x + Math.cos(a) * d, py = y + Math.sin(a) * d;
-        line(x, y, px, py, rgb(tone(s, color), .35), .6); dot(px, py, r * .09, main);
+      glow(x, y, r * 1.4, mix(color, s.low, .2), .28 * keep);
+      for (let i = 0; i < 90 * keep; i++) {
+        const a = i * 2.39996, q = Math.sqrt((i + .5) / 90), d = r * 1.15 * q * (.88 + rand(i) * .24);
+        const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d, outer = q > .6;
+        if (i % 2) line(x, y, px, py, rgb(tone(s, color), .2), .5);
+        for (const spread of [-.7, 0, .7])
+          line(px, py, px + Math.cos(a + spread) * r * .15, py + Math.sin(a + spread) * r * .15, rgb(tone(s, color), outer ? .8 : .45), .55);
       }
-      dot(x, y, r * .2, paint([150,128,80]));
+      dot(x, y, r * .2, paint([172,156,110]));
     } else if (shape === 'iris') {
-      for (const turn of [-.62, .62, 0]) leaf(x, y, UP + turn, r * (turn ? 1.25 : 1.6), r * .5, turn ? main : pale);
-      for (const turn of [-1.35, 1.35, 0]) {
-        const a = Math.PI / 2 + turn;
-        leaf(x, y, a, r * (turn ? 1.5 : 1.15), r * .52, dark);
-        line(x, y, x + Math.cos(a) * r * .7, y + Math.sin(a) * r * .7, gold, Math.max(.8, r * .14));
-      }
+      // three falls curve out and down, three standards rise and meet
+      const curl = (ex, ey, lift, wide, fill) => {
+        g.fillStyle = fill; g.beginPath(); g.moveTo(x, y);
+        g.bezierCurveTo(x + ex * r * .2 - wide * r, y + lift * r, x + ex * r - wide * r, y + (ey + lift) * r, x + ex * r, y + ey * r);
+        g.bezierCurveTo(x + ex * r + wide * r, y + (ey + lift * .5) * r, x + ex * r * .3 + wide * r, y + lift * r * .2, x, y);
+        g.fill();
+      };
+      curl(-.5, -1.35, -.5, .42, main); curl(.5, -1.35, -.5, .42, main); curl(0, -1.6, -.8, .46, pale);
+      curl(-1.3, .65, -.75, .34, dark); curl(1.3, .65, -.75, .34, dark);
+      petal(x, y, Math.PI / 2, r * 1.15, r * .75, dark);
+      for (const [ex, ey] of [[-.55, -.05], [.55, -.05], [0, .55]]) line(x, y + r * .06, x + ex * r, y + ey * r, gold, Math.max(.7, r * .11));
     } else { // a little cluster of tiny blooms
       [[0,-.9],[-.85,-.3],[.85,-.35],[-.4,.45],[.55,.4],[0,-.15]].slice(0, Math.ceil(6 * keep)).forEach(([dx, dy]) => {
         const cx = x + dx * r, cy = y + dy * r;
@@ -760,7 +794,7 @@
     const [, color, height,, headScale, shape] = F, dir = h % 2 ? 1 : -1, brown = [128,100,62];
     const young = mix(mix([196,230,112], [128,188,76], span(age, .05, .6)), brown, wilt);
     const green = rgb(tone(s, young)), deep = rgb(tone(s, mix(young, [40,92,42], .3)));
-    const open = span(age, .84, 1);
+    const open = span(age, .8, 1);
     g.globalAlpha = 1 - span(wilt, .85, 1);
     oval(x, y + 1, size * .95, size * .3, 0, rgb(tone(s, [112,78,50])));
     if (age < .16) {
@@ -768,36 +802,41 @@
       oval(x - dir * size * .14, y - size * .12, size * .36, size * .23, dir * .5, rgb(mix(tone(s, [236,216,172]), [236,216,172], .3)));
       g.globalAlpha = 1;
     }
-    const k = clamp(age / .88), grow = .07 + .93 * (k + ease(k)) / 2;
-    const tall = size * 4 * height * grow, hook = 1 - span(age, .02, .18), sway = wind(x, t) + nod * 1.6;
-    const bx = x + (((h % 9) - 4) * size * .07 + sway * size * 1.2) * grow + dir * (hook * .6 + wilt * .55) * tall;
-    const by = y - tall * (1 - hook * .3 - wilt * .55 - Math.abs(nod) * .14), cy = y - tall * (.5 + hook * .6 + wilt * .35);
+    // every part grows from a fixed spot on the stem; the hand bends flowers like the grass
+    const k = clamp(age / .86), grow = .07 + .93 * (k + ease(k)) / 2;
+    const full = size * 4 * height, tall = full * grow, hook = 1 - span(age, .02, .18);
+    const sway = Math.max(-1.8, Math.min(1.8, breeze(h, x, t) + nod * 1.2 + brushAt(x, y - tall * .7) * 1.4));
+    const bx = x + (((h % 9) - 4) * size * .07 + sway * size * .62) * grow + dir * (hook * .6 + wilt * .55) * tall;
+    const by = y - tall * (1 - hook * .3 - wilt * .55 - nod * nod * .12), cy = y - tall * (.5 + hook * .6 + wilt * .35);
     const along = u => [(1 - u * u) * x + u * u * bx, (1 - u) * (1 - u) * y + 2 * u * (1 - u) * cy + u * u * by];
     g.strokeStyle = green; g.lineWidth = lerp(1.2, Math.max(1, size * .26), span(age, 0, .6));
     g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x, cy, bx, by);
     const thick = g.lineWidth;
     g.strokeStyle = 'rgba(12,36,18,.6)'; g.lineWidth = thick + 1.8; g.stroke(); // dark edge lifts it off the grass
     g.strokeStyle = green; g.lineWidth = thick; g.stroke();
-    const [sx, sy] = along(lerp(1, .2, span(age, .12, .45)));
+    const [sx, sy] = along(Math.min(1, full * .13 / tall));
     const sl = size * .65 * span(age, .025, .15);
     for (const side of [-1, 1]) leaf(sx, sy, -Math.PI / 2 + side * lerp(.15, 1.25, span(age, .04, .16)), sl, sl * .5, green);
-    [[.15,.3,-1], [.25,.45,1], [.38,.6,-1], [.5,.72,1]].forEach(([start, u, side], i) => {
-      const q = span(age, start, start + .32);
+    [[.2,-1], [.38,1], [.56,-1], [.72,1]].forEach(([f, side], i) => {
+      const q = ease((tall - full * f) / (full * .3)); // unfolds once the stem has passed it
       if (!q) return;
-      const [px, py] = along(u), len = size * 1.8 * q * (1 - u * .35);
+      const [px, py] = along(full * f / tall), len = size * 1.8 * q * (1 - f * .35);
       leaf(px, py, -Math.PI / 2 + lerp(.2, 1.3 + wilt, q) * side * dir + sway * .07, len, len * .3, i % 2 ? green : deep);
     });
-    // a closed bud first, then the species' own shape unfolds out of it
-    const bud = span(age, .55, .83), r = size * lerp(.18, 1, bud), up = -Math.PI / 2;
-    const fade = 1 - span(wilt, .85, 1);
+    // the bud swells, then the petals push out of it: everything stays solid
+    const bud = span(age, .55, .82), r = size * lerp(.18, 1, bud), up = -Math.PI / 2;
+    g.globalAlpha = 1 - span(wilt, .85, 1);
+    if (open) {
+      g.save(); g.translate(bx, by); g.rotate(sway * .13); g.translate(-bx, -by);
+      bloomHead(shape, bx, by, size * headScale * lerp(.22, 1, open), open, color, wilt, s, dir);
+      g.restore();
+    }
     if (bud && open < 1) {
-      g.globalAlpha = fade * (1 - open);
-      oval(bx, by - r * .45, r * .42, r * .62, 0, rgb(tone(s, mix([138,176,82], color, span(age, .62, .86)))));
-      for (const side of [-1, 1]) leaf(bx, by, up + side * .45, r * 1.2, r * .42, green);
+      const shut = 1 - ease(open * 1.8);
+      if (shut) oval(bx, by - r * .45 * shut, r * .42 * shut, r * .62 * shut, sway * .1, rgb(tone(s, mix([138,176,82], color, span(age, .62, .86)))));
+      for (const side of [-1, 1]) leaf(bx, by, up + side * lerp(.45, 2.3, open), r * 1.2 * (1 - open * .7), r * .42 * (1 - open), green);
     }
     if (open) {
-      g.globalAlpha = fade * open;
-      bloomHead(shape, bx, by, size * headScale * lerp(.4, 1, open), open, color, wilt, s, dir);
       // fallen petals resting on the soil
       for (let i = 0; i < Math.floor(wilt * 7); i++)
         oval(x + Math.cos(i * 2.2) * size * 1.6, y + Math.sin(i * 2.2) * size * .35, size * .3, size * .14, i, rgb(tone(s, mix(color, [128,100,62], .7))));
@@ -900,9 +939,6 @@
 
   function meadow({ items, now, mine, cycle, sprouts = [] }, s, t, wet) {
     const base = small ? 11 : 13.5, things = [], beds = new Map();
-    const moonP = (cycle - .75) / .25;
-    const moon = moonP > 0 ? ease(moonP / .16) * ease((1 - moonP) / .12) * (1 - wet) : 0;
-    const mx = W * (.08 + .84 * moonP), my = H * (.66 - .5 * Math.sin(Math.PI * moonP));
     spots = [];
     [...items].sort((a, b) => (a.id < b.id ? -1 : 1)).forEach(it => {
       const lived = now - it.plantedAt;
@@ -912,16 +948,10 @@
       const size = base * (.55 + (y / H - .62) * 3) * (.88 + (h % 25) / 100);
       const age = clamp(lived / (it.bloomsAt - it.plantedAt) || 0), wilt = clamp((lived - 29 * 864e5) / 864e5);
       things.push([y, () => {
-        const [bx, by] = plant(x, y, size, F, age, wilt, s, t, h, wobble('flower', it.id, 6));
+        const [bx, by] = plant(x, y, size, F, age, wilt, s, t, h, wobble('flower', it.id, 3.6));
         pollen(it.id, bx, by, size);
         spots.push({ item: it, kind: F[0], age, wilt, x: bx, y: by, size, depth: y });
         if (age >= 1 && !wilt) visitor(bx, by, size, F, h, now, s, wet);
-        if (moon && mine.has(it.id)) { // a moonbeam that finds your own flower
-          const beam = g.createLinearGradient(mx, my, bx, by);
-          beam.addColorStop(0, 'rgba(200,220,255,0)'); beam.addColorStop(1, `rgba(200,220,255,${.2 * moon})`);
-          g.fillStyle = beam; g.beginPath(); g.moveTo(mx, my); g.lineTo(bx - size * 2, by + size); g.lineTo(bx + size * 2, by + size); g.fill();
-          glow(bx, by - size, size * 3.5, [205,225,255], .3 * moon);
-        } else if (moon && age > .84) glow(bx, by, size * 2.6, [196,216,255], .28 * moon);
       }]);
       for (let c = (x - size * 2.8) / 48 | 0; c <= ((x + size * 2.8) / 48 | 0); c++) beds.set(c, [...(beds.get(c) || []), [x, y, size]]);
     });
