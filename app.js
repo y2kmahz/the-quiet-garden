@@ -113,13 +113,67 @@
   const given = new URLSearchParams(location.search).get('mine');
   if (given) claim(given);
 
-  const WORDS = {
-    Daisy: ['Small beginnings are still beginnings. Yours is a lovely one.', 'May today feel light, simple and kind to you.'],
-    Poppy: ['Your courage shows, even on the quiet days.', 'Rest is not stopping. It is how you bloom again.'],
-    Tulip: ['You planted something gentle. May gentleness find you too.', 'A new season is already on its way to you.'],
-    Lavender: ['Breathe out. Nothing needs to be solved this minute.', 'May your mind be as calm as an evening field.'],
-    Sunflower: ['Turn toward what warms you. You deserve that light.', 'Someone’s day is brighter because you are in it.'],
-    Cornflower: ['Hope can be small and blue and still fill a field.', 'You are allowed to grow at your own pace.']
+  // One sentence per flower: an opening from its species joined with a wish.
+  const OPENINGS = {
+    Daisy: ['Like a daisy opening to the morning', 'Simple and bright as these white petals', 'From one small and cheerful heart'],
+    Poppy: ['Like a poppy glowing in open fields', 'Brave as red petals in the wind', 'Soft as silk yet standing tall'],
+    Tulip: ['Like a tulip holding the first warmth of spring', 'Gentle as a cup filled with light', 'With the quiet grace of a new season'],
+    Lavender: ['As calm as lavender at dusk', 'Carried on a slow, fragrant breeze', 'Where the purple spikes sway softly'],
+    Sunflower: ['Like a sunflower turning to the sun', 'Golden as a long summer afternoon', 'Standing tall with an open face'],
+    Cornflower: ['Blue as a clear sky after rain', 'Like a cornflower hiding among the wheat', 'Small, wild and wonderfully blue'],
+    Rose: ['Like a rose unfolding one petal at a time', 'Deep as the colour at a rose’s heart', 'Wrapped in layers of quiet beauty'],
+    Lily: ['Open as a lily beneath the stars', 'With the warm glow of an orange lily', 'Reaching outward in six bright petals'],
+    Bluebell: ['Like bluebells nodding in the shade', 'With a chime only the meadow can hear', 'Bowing gently beside the path'],
+    Cosmos: ['Light as cosmos dancing on thin stems', 'In the easy pink of a late summer day', 'Swaying freely under a wide sky'],
+    Dandelion: ['Like dandelion seeds setting out on the air', 'Round and soft as a tiny moon', 'On the same breeze that carries wishes'],
+    Iris: ['Like an iris lifting its violet flags', 'Elegant as evening by the water', 'With a streak of gold at the centre'],
+    'Forget-me-not': ['Like forget-me-nots gathered close together', 'Tiny as these blue stars may be', 'As faithful as a flower that remembers']
+  };
+  const WISHES = [
+    'may calm find its way to you', 'may today be gentle with you', 'you are doing better than you think',
+    'may your heart feel a little lighter', 'something good is slowly growing for you', 'may you rest without any guilt',
+    'your kindness matters more than you know', 'may hope meet you where you are', 'you are allowed to take your time',
+    'may joy surprise you in small ways', 'the world is warmer with you in it', 'may your worries grow quiet tonight',
+    'you are worthy of the care you give', 'may tomorrow open softly for you', 'every small step of yours counts',
+    'may you feel at home in yourself', 'someone is grateful that you exist', 'may courage stay close beside you',
+    'your light does not need to be loud', 'may peace settle around you', 'there is still so much beauty ahead of you',
+    'may you find a reason to smile today', 'what you plant with love will not be wasted', 'may you breathe a little deeper',
+    'you have come further than you can see', 'may gentle people find their way to you', 'it is alright to begin again',
+    'may your dreams have room to bloom', 'you deserve the softness you wish for others', 'may good news travel to your door',
+    'your presence is a quiet gift', 'may the heavy days pass kindly', 'trust the roots you cannot see',
+    'may wonder return to your eyes', 'you are enough just as you are', 'may your path be lined with kindness',
+    'let this be a moment that is only yours', 'may love come back to you in full', 'the best of your story is still unfolding',
+    'may you always have somewhere to feel safe'
+  ];
+
+  // Flowers choose in planting order, so no two share a sentence (or, while
+  // possible, a wish) and every visitor with the same garden sees the same one.
+  const seedOf = text => [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+  const sentenceFor = (target, targetKind) => {
+    const items = snap.items.some(it => it.id === target.id) ? snap.items : [...snap.items, target];
+    const used = new Set(), usedWishes = new Set();
+    const order = [...items].sort((a, b) =>
+      (a.id.startsWith('test-') - b.id.startsWith('test-')) || a.plantedAt - b.plantedAt || (a.id < b.id ? -1 : 1));
+    for (const it of order) {
+      const kind = it.id === target.id ? targetKind : QG.scene.flora(it.id);
+      const openings = OPENINGS[kind], total = openings.length * WISHES.length;
+      const start = seedOf(it.id) % total;
+      let pick;
+      for (let pass = 0; pass < 2 && pick === undefined; pass++) {
+        for (let k = 0; k < total; k++) {
+          const n = (start + k * 7) % total; // 7 visits every combination once
+          const wish = Math.floor(n / openings.length);
+          const text = `${openings[n % openings.length]}, ${WISHES[wish]}.`;
+          if (used.has(text) || (pass === 0 && usedWishes.has(wish))) continue;
+          pick = { text, wish };
+          break;
+        }
+      }
+      pick ??= { text: `${openings[0]}, ${WISHES[start % WISHES.length]}.`, wish: 0 };
+      if (it.id === target.id) return pick.text;
+      used.add(pick.text);
+      usedWishes.add(pick.wish);
+    }
   };
 
   const card = document.createElement('div');
@@ -167,7 +221,7 @@
     card.hidden = !hit;
     if (!hit) return;
     const { item, kind, age, wilt } = hit;
-    const words = WORDS[kind][[...item.id].reduce((a, c) => a + c.charCodeAt(0), 0) % 2];
+    const words = sentenceFor(item, kind);
     const hours = Math.ceil((item.bloomsAt - now() - (QG.lab?.offset() || 0)) / 36e5);
     const state = wilt ? 'Saying a gentle goodbye' : age >= 1 ? 'In full bloom' : `Blooms in about ${hours} h`;
     card.replaceChildren(
