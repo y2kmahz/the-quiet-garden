@@ -328,13 +328,27 @@
   QG.audio.start();
 
   // The click on "Enter" is the interaction browsers need before playing sound.
-  const welcome = $('welcome');
-  welcome.showModal();
-  welcome.addEventListener('cancel', e => e.preventDefault());
-  $('enter').onclick = () => {
-    welcome.classList.add('leaving');
-    setTimeout(() => welcome.close(), 600);
-  };
+  
+QG.audio.start();
+
+// Background music
+const backgroundMusic = new Audio('./music.mp3');
+backgroundMusic.loop = true;
+backgroundMusic.volume = 0.25;
+
+const welcome = $('welcome');
+welcome.showModal();
+welcome.addEventListener('cancel', e => e.preventDefault());
+
+$('enter').onclick = () => {
+  backgroundMusic.play().catch(error => {
+    console.warn('Background music could not start:', error);
+  });
+
+  welcome.classList.add('leaving');
+  setTimeout(() => welcome.close(), 600);
+};
+
 
   const confirmBox = document.createElement('dialog');
   confirmBox.id = 'confirm';
