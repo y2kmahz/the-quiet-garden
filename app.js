@@ -331,7 +331,7 @@
   // Background music
   const backgroundMusic = new Audio('./music.mp3');
   backgroundMusic.loop = true;
-  backgroundMusic.volume = 0.8;
+  backgroundMusic.volume = 0.5;
   backgroundMusic.preload = 'auto';
 
   let musicStarted = false;
