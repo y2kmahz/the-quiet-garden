@@ -70,7 +70,7 @@
     rain = gain(0, ac.destination);
 
     // Gentle wind
-    const breeze = layer('lowpass', 380, 0.11, nature);
+    const breeze = layer('lowpass', 380, 0.04, nature);
 
     sway(breeze.frequency, 0.06, 140);
     sway(breeze.frequency, 0.023, 70);
