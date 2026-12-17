@@ -325,45 +325,50 @@
     QG.scene.draw(state, ms / 1000);
   }
 
+  
   QG.audio.start();
 
-  // The click on "Enter" is the interaction browsers need before playing sound.
-  
-QG.audio.start();
+  // Background music
+  const backgroundMusic = new Audio('./music.mp3');
+  backgroundMusic.loop = true;
+  backgroundMusic.volume = 0.8;
+  backgroundMusic.preload = 'auto';
 
-// Background music
-const backgroundMusic = new Audio('./music.mp3');
-backgroundMusic.loop = true;
-backgroundMusic.volume = 0.65;
+  let musicStarted = false;
 
+  const startBackgroundMusic = () => {
+    if (musicStarted) return;
 
-QG.audio.start();
+    backgroundMusic.play().then(() => {
+      musicStarted = true;
+      removeMusicListeners();
+    }).catch(() => {
+      // Autoplay blocked. Wait for the first user interaction.
+    });
+  };
 
-// Background music
-const backgroundMusic = new Audio('./music.mp3');
-backgroundMusic.loop = true;
-backgroundMusic.volume = 0.65;
-backgroundMusic.preload = 'auto';
+  const removeMusicListeners = () => {
+    document.removeEventListener('click', startBackgroundMusic);
+    document.removeEventListener('touchstart', startBackgroundMusic);
+    document.removeEventListener('keydown', startBackgroundMusic);
+  };
 
-backgroundMusic.addEventListener('error', () => {
-  console.error('Music file could not be loaded:', backgroundMusic.error);
-});
+  // Try autoplay immediately.
+  startBackgroundMusic();
 
-const welcome = $('welcome');
-welcome.showModal();
-welcome.addEventListener('cancel', e => e.preventDefault());
+  // If blocked, start on the first interaction anywhere on the page.
+  document.addEventListener('click', startBackgroundMusic);
+  document.addEventListener('touchstart', startBackgroundMusic);
+  document.addEventListener('keydown', startBackgroundMusic);
 
-$('enter').onclick = () => {
-  backgroundMusic.play().then(() => {
-    console.log('Background music is playing');
-  }).catch(error => {
-    console.error('Music playback failed:', error);
-  });
+  const welcome = $('welcome');
+  welcome.showModal();
+  welcome.addEventListener('cancel', e => e.preventDefault());
 
-  welcome.classList.add('leaving');
-  setTimeout(() => welcome.close(), 600);
-};
-
+  $('enter').onclick = () => {
+    welcome.classList.add('leaving');
+    setTimeout(() => welcome.close(), 600);
+  };
 
 
   const confirmBox = document.createElement('dialog');
