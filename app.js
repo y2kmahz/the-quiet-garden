@@ -334,20 +334,36 @@ QG.audio.start();
 // Background music
 const backgroundMusic = new Audio('./music.mp3');
 backgroundMusic.loop = true;
-backgroundMusic.volume = 0.25;
+backgroundMusic.volume = 0.65;
+
+
+QG.audio.start();
+
+// Background music
+const backgroundMusic = new Audio('./music.mp3');
+backgroundMusic.loop = true;
+backgroundMusic.volume = 0.65;
+backgroundMusic.preload = 'auto';
+
+backgroundMusic.addEventListener('error', () => {
+  console.error('Music file could not be loaded:', backgroundMusic.error);
+});
 
 const welcome = $('welcome');
 welcome.showModal();
 welcome.addEventListener('cancel', e => e.preventDefault());
 
 $('enter').onclick = () => {
-  backgroundMusic.play().catch(error => {
-    console.warn('Background music could not start:', error);
+  backgroundMusic.play().then(() => {
+    console.log('Background music is playing');
+  }).catch(error => {
+    console.error('Music playback failed:', error);
   });
 
   welcome.classList.add('leaving');
   setTimeout(() => welcome.close(), 600);
 };
+
 
 
   const confirmBox = document.createElement('dialog');
